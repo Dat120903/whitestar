@@ -93,7 +93,22 @@
     }
     .stat-num { font-size: 18px; font-weight: 700; color: var(--primary); }
     .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .controls { display: flex; flex-direction: column; gap: 8px; }
+    .controls { display: flex; flex-direction: column; gap: 9px; }
+    .ctrl-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: -4px; }
+    .src-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .src-btn {
+      padding: 8px 6px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+      cursor: pointer;
+      text-align: center;
+    }
+    .src-btn.active { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
     .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     select, input[type="text"] {
       width: 100%;
@@ -106,16 +121,18 @@
     }
     .pill-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .pill {
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 999px;
       border: 1px solid var(--border);
       background: var(--bg);
       color: var(--text);
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
     }
     .pill.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .cat-pill.active { background: #0f766e; color: #fff; border-color: #0f766e; }
+    body.dark .cat-pill.active { background: #14b8a6; color: #042f2e; border-color: #14b8a6; }
     .q-meta {
       display: flex;
       justify-content: space-between;
@@ -248,8 +265,16 @@
     </div>
 
     <div class="card controls">
-      <select id="selSection"></select>
-      <div class="pill-row">
+      <div class="ctrl-label">Chọn bộ đề</div>
+      <div class="src-row" id="srcRow">
+        <button class="src-btn active" data-src="__ALL__">📚 Cả 2 đề<br/><span id="cntAll">...</span></button>
+        <button class="src-btn" data-src="PDF1">📄 Đề 1 · T_School<br/><span id="cntP1">...</span></button>
+        <button class="src-btn" data-src="PDF2">📄 Đề 2 · WhiteStar<br/><span id="cntP2">...</span></button>
+      </div>
+      <div class="ctrl-label">Chọn hạng mục</div>
+      <div class="pill-row" id="catRow"></div>
+      <div class="ctrl-label">Lọc nhanh</div>
+      <div class="pill-row" id="filterRow">
         <button class="pill active" data-filter="all">Tất cả</button>
         <button class="pill" data-filter="wrong">❌ Câu sai</button>
         <button class="pill" data-filter="star">⭐ Đánh dấu</button>
@@ -303,16 +328,32 @@
 
   <script>
     const KEYS = ["A", "B", "C", "D", "E", "F"];
-    const STORE_KEY = "whitestar_mobile_v1";
+    const STORE_KEY = "whitestar_mobile_v3";
+    const CAT_ORDER = ["Điện - Điện tử", "PLC", "Khí nén", "Máy", "Tổng hợp"];
+    const CAT_ICONS = {
+      "Điện - Điện tử": "⚡",
+      "PLC": "🤖",
+      "Khí nén": "💨",
+      "Máy": "⚙️",
+      "Tổng hợp": "📋",
+    };
+    const qKey = (q) => `${q.Section}__${q.Number}`;
+    const srcLabel = (q) => {
+      const s = q.Sources || [];
+      if (s.length >= 2) return "2 PDF";
+      return s[0] === "PDF1" ? "T_School" : "WhiteStar";
+    };
 
     let allQuestions = [];
     let filtered = [];
     let idx = 0;
+    let sourceFilter = "__ALL__";
+    let categoryFilter = "__ALL__";
     let filterType = "all";
     let mode = "study";
     let searchMode = false;
     let examSubmitted = false;
-    let examAnswers = {}; // key: Number -> chosenIdx
+    let examAnswers = {}; // key: qKey(q) -> chosenIdx
 
     let state = JSON.parse(localStorage.getItem(STORE_KEY) || '{"correct":{},"wrong":{},"star":{},"dark":false}');
     if (state.dark) document.body.classList.add("dark");
@@ -322,17 +363,32 @@
       updateStats();
     }
 
+    function questionsInSource(src = sourceFilter) {
+      if (src === "__ALL__") return allQuestions;
+      return allQuestions.filter(q => (q.Sources || []).includes(src));
+    }
+
     function updateStats() {
-      document.getElementById("stTotal").textContent = allQuestions.length;
-      document.getElementById("stCorrect").textContent = Object.keys(state.correct).length;
-      document.getElementById("stWrong").textContent = Object.keys(state.wrong).length;
+      const inSrc = questionsInSource();
+      let ok = 0, bad = 0;
+      inSrc.forEach(q => {
+        const k = qKey(q);
+        if (state.correct[k]) ok++;
+        if (state.wrong[k]) bad++;
+      });
+      document.getElementById("stTotal").textContent = inSrc.length;
+      document.getElementById("stCorrect").textContent = ok;
+      document.getElementById("stWrong").textContent = bad;
     }
 
     async function init() {
       try {
-        const res = await fetch("seed/questions.json");
+        const res = await fetch("seed/questions.json?v=20261205c");
         allQuestions = await res.json();
-        populateSections();
+        document.getElementById("cntAll").textContent = `${allQuestions.length} câu`;
+        document.getElementById("cntP1").textContent = `${questionsInSource("PDF1").length} câu`;
+        document.getElementById("cntP2").textContent = `${questionsInSource("PDF2").length} câu`;
+        populateCategories();
         updateStats();
         applyFilters();
       } catch (e) {
@@ -340,19 +396,43 @@
       }
     }
 
-    function populateSections() {
-      const sel = document.getElementById("selSection");
+    function populateCategories() {
+      const inSrc = questionsInSource();
       const counts = {};
-      allQuestions.forEach(q => { counts[q.Section] = (counts[q.Section] || 0) + 1; });
-      sel.innerHTML = `<option value="__ALL__">📚 Tất cả chuyên đề (${allQuestions.length} câu)</option>` +
-        Object.keys(counts).map(s => `<option value="${s}">${s} (${counts[s]} câu)</option>`).join("");
+      inSrc.forEach(q => { counts[q.Section] = (counts[q.Section] || 0) + 1; });
+      if (categoryFilter !== "__ALL__" && !counts[categoryFilter]) {
+        categoryFilter = "__ALL__";
+      }
+      const cats = CAT_ORDER.filter(c => counts[c] > 0);
+      Object.keys(counts).forEach(c => { if (!cats.includes(c)) cats.push(c); });
+
+      const wrap = document.getElementById("catRow");
+      wrap.innerHTML =
+        `<button class="pill cat-pill ${categoryFilter === "__ALL__" ? "active" : ""}" data-cat="__ALL__">Tất cả (${inSrc.length})</button>` +
+        cats.map(c => {
+          const ic = CAT_ICONS[c] ? CAT_ICONS[c] + " " : "";
+          const act = categoryFilter === c ? "active" : "";
+          return `<button class="pill cat-pill ${act}" data-cat="${escapeHtml(c)}">${ic}${escapeHtml(c)} (${counts[c]})</button>`;
+        }).join("");
+
+      wrap.querySelectorAll(".cat-pill").forEach(btn => {
+        btn.onclick = () => {
+          categoryFilter = btn.dataset.cat;
+          wrap.querySelectorAll(".cat-pill").forEach(x => x.classList.remove("active"));
+          btn.classList.add("active");
+          applyFilters();
+          if (searchMode) runSearch();
+        };
+      });
     }
 
-    function applyFilters(keepOrder = false) {
-      const sec = document.getElementById("selSection").value;
-      let list = allQuestions.filter(q => sec === "__ALL__" || q.Section === sec);
-      if (filterType === "wrong") list = list.filter(q => state.wrong[q.Number]);
-      else if (filterType === "star") list = list.filter(q => state.star[q.Number]);
+    function applyFilters() {
+      let list = questionsInSource();
+      if (categoryFilter !== "__ALL__") {
+        list = list.filter(q => q.Section === categoryFilter);
+      }
+      if (filterType === "wrong") list = list.filter(q => state.wrong[qKey(q)]);
+      else if (filterType === "star") list = list.filter(q => state.star[qKey(q)]);
       else if (filterType === "figure") list = list.filter(q => q.ImagePath);
 
       filtered = list;
@@ -381,12 +461,13 @@
       }
 
       const q = filtered[idx];
-      document.getElementById("qBadge").textContent = `${q.Section} · Câu #${q.Number}`;
+      document.getElementById("qBadge").textContent = `${srcLabel(q)} · ${q.Section} · #${q.Number}`;
       document.getElementById("qCounter").textContent = `${idx + 1}/${filtered.length}`;
       document.getElementById("qStem").textContent = q.Stem;
 
+      const k = qKey(q);
       const btnStar = document.getElementById("btnStar");
-      btnStar.textContent = state.star[q.Number] ? "⭐ Đã lưu" : "☆ Lưu";
+      btnStar.textContent = state.star[k] ? "⭐ Đã lưu" : "☆ Lưu";
 
       const figWrap = document.getElementById("qFigWrap");
       const figImg = document.getElementById("qFig");
@@ -402,7 +483,7 @@
       fb.classList.add("hidden");
       optWrap.innerHTML = "";
 
-      const chosen = examAnswers[q.Number];
+      const chosen = examAnswers[k];
       q.Options.forEach((optText, i) => {
         const btn = document.createElement("button");
         btn.className = "opt-btn";
@@ -439,13 +520,14 @@
 
     function chooseOption(q, i) {
       if (mode === "exam" && examSubmitted) return;
-      examAnswers[q.Number] = i;
+      const k = qKey(q);
+      examAnswers[k] = i;
       if (mode === "study") {
         if (i === q.CorrectIndex) {
-          state.correct[q.Number] = 1;
-          delete state.wrong[q.Number];
+          state.correct[k] = 1;
+          delete state.wrong[k];
         } else {
-          state.wrong[q.Number] = 1;
+          state.wrong[k] = 1;
         }
         saveState();
       }
@@ -456,16 +538,26 @@
       return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
     }
 
-    document.getElementById("selSection").onchange = () => applyFilters();
+    document.querySelectorAll(".src-btn").forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll(".src-btn").forEach(x => x.classList.remove("active"));
+        b.classList.add("active");
+        sourceFilter = b.dataset.src;
+        populateCategories();
+        updateStats();
+        applyFilters();
+        if (searchMode) runSearch();
+      };
+    });
     document.getElementById("selMode").onchange = (e) => {
       mode = e.target.value;
       examSubmitted = false;
       examAnswers = {};
       renderQuestion();
     };
-    document.querySelectorAll(".pill").forEach(p => {
+    document.querySelectorAll("#filterRow .pill").forEach(p => {
       p.onclick = () => {
-        document.querySelectorAll(".pill").forEach(x => x.classList.remove("active"));
+        document.querySelectorAll("#filterRow .pill").forEach(x => x.classList.remove("active"));
         p.classList.add("active");
         filterType = p.dataset.filter;
         applyFilters();
@@ -484,8 +576,9 @@
     document.getElementById("btnStar").onclick = () => {
       const q = filtered[idx];
       if (!q) return;
-      if (state.star[q.Number]) delete state.star[q.Number];
-      else state.star[q.Number] = 1;
+      const k = qKey(q);
+      if (state.star[k]) delete state.star[k];
+      else state.star[k] = 1;
       saveState();
       renderQuestion();
     };
@@ -493,12 +586,13 @@
       examSubmitted = true;
       let okCount = 0;
       filtered.forEach(q => {
-        if (examAnswers[q.Number] === q.CorrectIndex) {
+        const k = qKey(q);
+        if (examAnswers[k] === q.CorrectIndex) {
           okCount++;
-          state.correct[q.Number] = 1;
-          delete state.wrong[q.Number];
+          state.correct[k] = 1;
+          delete state.wrong[k];
         } else {
-          state.wrong[q.Number] = 1;
+          state.wrong[k] = 1;
         }
       });
       saveState();
@@ -534,11 +628,13 @@
     function runSearch() {
       const kw = document.getElementById("inpSearch").value.trim().toLowerCase();
       const area = document.getElementById("searchArea");
+      let pool = questionsInSource();
+      if (categoryFilter !== "__ALL__") pool = pool.filter(q => q.Section === categoryFilter);
       if (!kw) {
-        area.innerHTML = `<div style="color:var(--muted);font-size:14px;">Gõ từ khóa để tìm nhanh trong ${allQuestions.length} câu hỏi...</div>`;
+        area.innerHTML = `<div style="color:var(--muted);font-size:14px;">Gõ từ khóa để tìm nhanh trong ${pool.length} câu hỏi đang chọn...</div>`;
         return;
       }
-      const matches = allQuestions.filter(q =>
+      const matches = pool.filter(q =>
         q.Stem.toLowerCase().includes(kw) ||
         q.Options.some(o => o.toLowerCase().includes(kw))
       ).slice(0, 40);
@@ -549,7 +645,7 @@
       }
       area.innerHTML = matches.map(q => `
         <div class="search-item">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">${escapeHtml(q.Section)} · Câu #${q.Number}</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">${srcLabel(q)} · ${escapeHtml(q.Section)} · Câu #${q.Number}</div>
           <div style="font-weight:600;margin-bottom:6px;">${escapeHtml(q.Stem)}</div>
           ${q.ImagePath ? `<img src="seed/${q.ImagePath}" style="max-width:100%;max-height:160px;border-radius:6px;margin-bottom:6px;background:#fff;padding:4px;border:1px solid var(--border);"/>` : ""}
           <div style="color:var(--ok);font-weight:600;font-size:14px;">✅ ${KEYS[q.CorrectIndex]}. ${escapeHtml(q.Options[q.CorrectIndex])}</div>
