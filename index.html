@@ -95,7 +95,7 @@
     .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
     .controls { display: flex; flex-direction: column; gap: 9px; }
     .ctrl-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: -4px; }
-    .src-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .src-row { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
     .src-btn {
       padding: 8px 6px;
       border-radius: 10px;
@@ -267,9 +267,10 @@
     <div class="card controls">
       <div class="ctrl-label">Chọn bộ đề</div>
       <div class="src-row" id="srcRow">
-        <button class="src-btn active" data-src="__ALL__">📚 Cả 2 đề<br/><span id="cntAll">...</span></button>
-        <button class="src-btn" data-src="PDF1">📄 Đề 1 · T_School<br/><span id="cntP1">...</span></button>
-        <button class="src-btn" data-src="PDF2">📄 Đề 2 · WhiteStar<br/><span id="cntP2">...</span></button>
+        <button class="src-btn active" data-src="__ALL__">📚 Tất cả (đã gộp)<br/><span id="cntAll">...</span></button>
+        <button class="src-btn" data-src="PDF1">📄 T_School<br/><span id="cntP1">...</span></button>
+        <button class="src-btn" data-src="PDF2">📄 WhiteStar PPT<br/><span id="cntP2">...</span></button>
+        <button class="src-btn" data-src="XLSX">📊 WhiteStar Excel<br/><span id="cntXl">...</span></button>
       </div>
       <div class="ctrl-label">Chọn hạng mục</div>
       <div class="pill-row" id="catRow"></div>
@@ -339,9 +340,9 @@
     };
     const qKey = (q) => `${q.Section}__${q.Number}`;
     const srcLabel = (q) => {
-      const s = q.Sources || [];
-      if (s.length >= 2) return "2 PDF";
-      return s[0] === "PDF1" ? "T_School" : "WhiteStar";
+      const map = { PDF1: "T_School", PDF2: "PPT", XLSX: "Excel" };
+      const s = (q.Sources || []).map(k => map[k] || k);
+      return s.join(" + ") || "WhiteStar";
     };
 
     let allQuestions = [];
@@ -383,11 +384,12 @@
 
     async function init() {
       try {
-        const res = await fetch("seed/questions.json?v=20261205c");
+        const res = await fetch("seed/questions.json?v=20261221a");
         allQuestions = await res.json();
         document.getElementById("cntAll").textContent = `${allQuestions.length} câu`;
         document.getElementById("cntP1").textContent = `${questionsInSource("PDF1").length} câu`;
         document.getElementById("cntP2").textContent = `${questionsInSource("PDF2").length} câu`;
+        document.getElementById("cntXl").textContent = `${questionsInSource("XLSX").length} câu`;
         populateCategories();
         updateStats();
         applyFilters();
