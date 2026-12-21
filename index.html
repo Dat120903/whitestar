@@ -70,6 +70,7 @@
       cursor: pointer;
     }
     main { max-width: 720px; margin: 0 auto; padding: 12px; }
+    #quizArea { scroll-margin-top: calc(64px + env(safe-area-inset-top)); }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -445,7 +446,7 @@
       renderQuestion();
     }
 
-    function renderQuestion() {
+    function renderQuestion(scrollToCard = false) {
       const wrap = document.getElementById("quizArea");
       const examWrap = document.getElementById("examSubmitWrap");
       examWrap.classList.toggle("hidden", mode !== "exam" || filtered.length === 0);
@@ -474,23 +475,38 @@
       const figWrap = document.getElementById("qFigWrap");
       const figImg = document.getElementById("qFig");
       if (q.ImagePath) {
-        figImg.src = "seed/" + q.ImagePath;
+        const nextSrc = "seed/" + q.ImagePath;
+        if (figImg.getAttribute("src") !== nextSrc) figImg.src = nextSrc;
         figWrap.classList.remove("hidden");
       } else {
         figWrap.classList.add("hidden");
       }
 
       const optWrap = document.getElementById("qOptions");
-      const fb = document.getElementById("qFeedback");
-      fb.classList.add("hidden");
       optWrap.innerHTML = "";
-
-      const chosen = examAnswers[k];
       q.Options.forEach((optText, i) => {
         const btn = document.createElement("button");
+        btn.type = "button";
         btn.className = "opt-btn";
         btn.innerHTML = `<span class="opt-key">${KEYS[i]}</span><span>${escapeHtml(optText)}</span>`;
+        btn.onclick = () => chooseOption(q, i);
+        optWrap.appendChild(btn);
+      });
 
+      updateAnswerUI(q);
+      document.getElementById("btnPrev").disabled = idx === 0;
+      document.getElementById("btnNext").disabled = idx >= filtered.length - 1;
+      if (scrollToCard) {
+        wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function updateAnswerUI(q) {
+      const k = qKey(q);
+      const chosen = examAnswers[k];
+      const btns = document.querySelectorAll("#qOptions .opt-btn");
+      btns.forEach((btn, i) => {
+        btn.classList.remove("selected", "correct", "wrong");
         if (mode === "study" && chosen !== undefined) {
           if (i === q.CorrectIndex) btn.classList.add("correct");
           else if (i === chosen) btn.classList.add("wrong");
@@ -501,11 +517,9 @@
             else if (i === chosen) btn.classList.add("wrong");
           }
         }
-
-        btn.onclick = () => chooseOption(q, i);
-        optWrap.appendChild(btn);
       });
 
+      const fb = document.getElementById("qFeedback");
       if ((mode === "study" && chosen !== undefined) || (mode === "exam" && examSubmitted)) {
         const ok = chosen === q.CorrectIndex;
         fb.className = "feedback " + (ok ? "ok" : "bad");
@@ -513,11 +527,9 @@
           ? "✅ Chính xác!"
           : `❌ Chưa đúng. Đáp án đúng là ${KEYS[q.CorrectIndex]}: ${q.Options[q.CorrectIndex]}`;
         fb.classList.remove("hidden");
+      } else {
+        fb.classList.add("hidden");
       }
-
-      document.getElementById("btnPrev").disabled = idx === 0;
-      document.getElementById("btnNext").disabled = idx >= filtered.length - 1;
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
 
     function chooseOption(q, i) {
@@ -533,7 +545,7 @@
         }
         saveState();
       }
-      renderQuestion();
+      updateAnswerUI(q);
     }
 
     function escapeHtml(s) {
@@ -573,8 +585,8 @@
       idx = 0;
       renderQuestion();
     };
-    document.getElementById("btnPrev").onclick = () => { if (idx > 0) { idx--; renderQuestion(); } };
-    document.getElementById("btnNext").onclick = () => { if (idx < filtered.length - 1) { idx++; renderQuestion(); } };
+    document.getElementById("btnPrev").onclick = () => { if (idx > 0) { idx--; renderQuestion(true); } };
+    document.getElementById("btnNext").onclick = () => { if (idx < filtered.length - 1) { idx++; renderQuestion(true); } };
     document.getElementById("btnStar").onclick = () => {
       const q = filtered[idx];
       if (!q) return;
@@ -582,7 +594,7 @@
       if (state.star[k]) delete state.star[k];
       else state.star[k] = 1;
       saveState();
-      renderQuestion();
+      document.getElementById("btnStar").textContent = state.star[k] ? "⭐ Đã lưu" : "☆ Lưu";
     };
     document.getElementById("btnSubmitExam").onclick = () => {
       examSubmitted = true;
